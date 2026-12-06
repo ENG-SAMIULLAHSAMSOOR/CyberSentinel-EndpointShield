@@ -1,0 +1,36 @@
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const els = new Map();
+function element(id) {
+ if (!els.has(id)) els.set(id,{value:"all",innerHTML:"",textContent:"",querySelectorAll:()=>[],scrollIntoView(){}});
+ return els.get(id);
+}
+element("search").value="";
+const document={getElementById:element};
+const context=vm.createContext({document,location:{hash:"",pathname:"/network",search:""},history:{},URLSearchParams,Date,Map,Set,console});
+vm.runInContext(fs.readFileSync("network.js","utf8"),context);
+const run=code=>vm.runInContext(code,context);
+assert.match(element("graph").innerHTML,/4<\/b> related sampled sockets/);
+assert.match(element("graph").innerHTML,/browser\.exe/);
+assert.match(element("graph").innerHTML,/198\.51\.100\.21:443/);
+assert.match(element("graph").innerHTML,/No reported peer/);
+assert.match(element("protocols").innerHTML,/conic-gradient/);
+assert.match(element("ports").innerHTML,/Port 443/);
+assert.match(element("trend").innerHTML,/sampled|Sampled/);
+assert.match(element("listeners").innerHTML,/3<\/strong>/);
+run("choose(6)");
+assert.match(element("graph").innerHTML,/1<\/b> related sampled sockets/);
+assert.match(element("inspector").innerHTML,/Not evaluated/);
+run("choose(0)");
+assert.match(element("inspector").innerHTML,/203\.0\.113\.45:4444/);
+run("for(let i=0;i<35;i++)recordHistory(demoPayload);recordHistory(null)");
+assert.equal(run("historySamples.length"),30);
+assert.equal(run("historySamples[29].tcp"),null);
+assert.equal(run("historySamples[28].tcp"),9);
+assert.equal(run("historySamples[28].udp"),3);
+run("live=true;payload=null;render()");
+assert.match(element("listeners").innerHTML,/No readable socket sample/);
+assert.match(element("trend").innerHTML,/gaps indicate unavailable/);
+assert.match(element("graph").innerHTML,/No readable selected socket/);
+console.log("PASS: topology, selection, protocol mix, ports, listener evidence, history bounds and unavailable state");

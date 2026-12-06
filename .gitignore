@@ -20,3 +20,9 @@ research_evidence/
 database/data/
 backups/
 quarantine/
+
+# Local dashboard backups
+endpointshield_dashboard-backup-*/
+
+# Generated ransomware laboratory data
+endpointshield_dashboard/ransomware_watch/
