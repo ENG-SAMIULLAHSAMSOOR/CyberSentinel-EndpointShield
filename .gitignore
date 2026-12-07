@@ -26,3 +26,8 @@ endpointshield_dashboard-backup-*/
 
 # Generated ransomware laboratory data
 endpointshield_dashboard/ransomware_watch/
+/EDR-Test-Results.txt
+/endpointshield_dashboard/*.backup-*
+/endpointshield_dashboard/fim_baseline.local.json
+/endpointshield_dashboard/fim_watch/
+/endpointshield_dashboard/ransomware_watch/
