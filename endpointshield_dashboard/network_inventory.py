@@ -50,22 +50,23 @@ def normalize(conn, process_name=None):
             "association": "Candidate PID lookup" if process_name else "Not attributed"}
 
 
-def collect_network():
+def collect_network(*, limit=MAX_SOCKETS, prioritize_listeners=False):
     start = time.monotonic()
     captured = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     result = {"source": "local_inet_socket_snapshot", "mode": "read_only", "captured_at": captured,
               "hostname": socket.gethostname()[:200], "available": False, "total": None,
-              "limit": MAX_SOCKETS, "truncated": False, "sockets": []}
+              "limit": limit, "truncated": False, "sockets": []}
     try:
         raw = psutil.net_connections(kind="inet")
-    except (psutil.Error, OSError, NotImplementedError):
+    except (psutil.Error, OSError, NotImplementedError) as exc:
+        result["error_type"] = type(exc).__name__
         result["collection_ms"] = round((time.monotonic()-start)*1000, 1)
         return result
     # Sort for deterministic bounded sampling, retaining duplicate tuples as separate rows.
-    raw.sort(key=lambda c: (c.pid is None, c.pid if c.pid is not None else -1, str(c.laddr), str(c.raddr), str(c.status)))
+    raw.sort(key=lambda c: (prioritize_listeners and c.status != "LISTEN", c.pid is None, c.pid if c.pid is not None else -1, str(c.laddr), str(c.raddr), str(c.status)))
     names = {}
     rows = []
-    for conn in raw[:MAX_SOCKETS]:
+    for conn in raw[:limit]:
         if conn.pid is not None and conn.pid not in names:
             try:
                 names[conn.pid] = psutil.Process(conn.pid).name()[:200]
@@ -73,6 +74,6 @@ def collect_network():
                 names[conn.pid] = None
         rows.append(normalize(conn, names.get(conn.pid)))
     result.update(captured_at=datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
-                  available=True, total=len(raw), truncated=len(raw)>MAX_SOCKETS,
+                  available=True, total=len(raw), truncated=len(raw)>limit,
                   sockets=rows, collection_ms=round((time.monotonic()-start)*1000, 1))
     return result

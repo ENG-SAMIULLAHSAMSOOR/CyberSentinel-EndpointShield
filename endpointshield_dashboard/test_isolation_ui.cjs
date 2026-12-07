@@ -1,0 +1,34 @@
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const elements=new Map(),requests=[],storage=new Map();
+function element(id){if(!elements.has(id))elements.set(id,{value:"",checked:false,innerHTML:"",textContent:"",querySelectorAll:()=>[]});return elements.get(id);}
+const ids=["workload","transfer","telemetry","management"];
+const channels=ids.map((id,i)=>({id,label:id,port:50000+i,listener_open:true}));
+const sample=blocked=>({time:"2026-12-08",matched:4,duration_ms:10,channels:channels.map(c=>({channel:c.id,label:c.label,result:blocked.includes(c.id)?"refused":"reachable",expected:blocked.includes(c.id)?"refused":"reachable",duration_ms:1}))});
+let p={temporary:true,session:"s",revision:3,state:"verified",profile:"monitor",channels,profiles:[{id:"isolate_data",label:"Isolate all data services",blocked:ids.slice(0,3)}],baseline:sample([]),verification:sample([]),plan:null,events:[]};
+let status=200,hashCleared=false;
+const ctx=vm.createContext({document:{getElementById:element},location:{hash:"#token=private",pathname:"/isolation",search:""},history:{replaceState(){hashCleared=true}},URLSearchParams,sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)},console,fetch:async(path,opt)=>{requests.push([path,opt]);if(opt.method==="POST"){let q=JSON.parse(opt.body);if(q.op==="preview"){p={...p,plan:{id:"plan123456789",remaining_seconds:90,changes:channels.map(c=>({label:c.label,before:"open",after:c.id==="management"?"open":"closed"}))}}}else if(q.op==="apply"){p={...p,revision:4,profile:"isolate_data",plan:null,verification:sample(ids.slice(0,3))};p.events=[{session:"s",event_id:"evt",revision:4,time:"2026-12-08",operation:"apply",outcome:"verified",reason:"<test>",verification:p.verification}];}}return {ok:status===200,status,json:async()=>status!==200?{error:"Access denied"}:p}}});
+const run=s=>vm.runInContext(s,ctx), tick=()=>new Promise(r=>setImmediate(r));
+(async()=>{
+ run(fs.readFileSync("isolation.js","utf8"));await tick();
+ assert.equal(hashCleared,true);
+ assert.equal(requests[0][0],"/api/isolation-advanced");
+ assert.equal(requests[0][1].headers.Authorization,"Bearer private");
+ assert.match(element("topology").innerHTML,/reachable/);
+ assert.equal(element("apply").disabled,true);
+ await element("preview").onclick();await tick();
+ assert.match(element("plan").innerHTML,/plan12345678/);
+ assert.equal(requests.filter(x=>x[1].method==="POST").length,1);
+ assert.equal(element("apply").disabled,true);
+ element("applyForm").onsubmit({preventDefault(){}});await tick();
+ assert.equal(requests.filter(x=>x[1].method==="POST").length,1);
+ element("confirm").checked=true;element("confirm").onchange();
+ assert.equal(element("apply").disabled,false);
+ element("reason").value="Benign test";element("applyForm").onsubmit({preventDefault(){}});await tick();
+ const sent=JSON.parse(requests.filter(x=>x[1].method==="POST")[1][1].body);
+ assert.equal(sent.revision,3);assert.equal(sent.session,"s");assert.equal(sent.confirm,"APPLY");assert.equal(sent.plan_id,"plan123456789");
+ assert.match(element("topology").innerHTML,/refused/);assert.match(element("topology").innerHTML,/reachable/);
+ assert.match(element("comparison").innerHTML,/Matched/);assert.match(element("heatmap").innerHTML,/data-event="evt"/);
+ assert.match(element("events").innerHTML,/&lt;test&gt;/);assert.equal(element("apply").disabled,true);
+ status=401;await run("work(load)");assert.match(element("statusDetail").textContent,/Access denied/);
+ console.log("PASS: authenticated advanced view, preview-only changes, explicit approval, measured evidence and escaped ledger");
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -33,7 +33,7 @@ def finding(rule, subject, evidence, identity):
             "source":rule["source"],"subject":subject,"evidence":evidence,"rationale":rule["description"],
             "verdict":"Requires analyst context; not a confirmed threat"}
 
-def evaluate(process, network, temp_roots=()):
+def evaluate(process, network, temp_roots=(), *, cpu_threshold=20, peer_threshold=8):
     out=[]
     rows=process.get("processes",[]) if process else []
     parents={r["pid"]:r for r in rows}
@@ -49,8 +49,8 @@ def evaluate(process, network, temp_roots=()):
         if temporary_path(r.get("exe"),temp_roots):
             out.append(finding(BY_ID["ES-B02"],subject,{"executable":r["exe"]},ident))
         cpu=r.get("cpu_percent")
-        if cpu is not None and cpu>=20:
-            out.append(finding(BY_ID["ES-B03"],subject,{"cpu_percent":cpu,"threshold_percent":20},ident))
+        if cpu is not None and cpu>=cpu_threshold:
+            out.append(finding(dict(BY_ID["ES-B03"],description=f"At least {cpu_threshold}% of total logical CPU capacity in a measured interval."),subject,{"cpu_percent":cpu,"threshold_percent":cpu_threshold},ident))
     peers=defaultdict(set)
     listeners=defaultdict(set)
     if network and network.get("available"):
@@ -63,9 +63,9 @@ def evaluate(process, network, temp_roots=()):
             if r.get("protocol")=="TCP" and r.get("state")=="LISTEN" and local.get("scope")=="Unspecified":
                 listeners[(pid,name)].add((local.get("ip",""),local.get("port",0)))
         for (pid,name),ips in peers.items():
-            if len(ips)>=8:
-                out.append(finding(BY_ID["ES-N01"],{"name":name,"pid":pid,"created":None},
-                  {"distinct_global_peers":len(ips),"threshold":8,"peer_sample":sorted(ips)[:12],"association":"Candidate PID/name lookup; identity not verified"},(pid,name)))
+            if len(ips)>=peer_threshold:
+                out.append(finding(dict(BY_ID["ES-N01"],description=f"At least {peer_threshold} unique global remote IPs on established TCP sockets with the same candidate PID and name."),{"name":name,"pid":pid,"created":None},
+                  {"distinct_global_peers":len(ips),"threshold":peer_threshold,"peer_sample":sorted(ips)[:12],"association":"Candidate PID/name lookup; identity not verified"},(pid,name)))
         for (pid,name),endpoints in listeners.items():
             out.append(finding(BY_ID["ES-N02"],{"name":name or "Not attributed","pid":pid,"created":None},
               {"listener_count":len(endpoints),"listener_sample":[{"ip":ip,"port":port} for ip,port in sorted(endpoints)[:12]],"association":"Candidate PID/name lookup; identity not verified"},(pid,name)))
@@ -75,6 +75,7 @@ def evaluate(process, network, temp_roots=()):
 class DetectionMonitor:
     def __init__(self):
         self.process_monitor=ProcessMonitor()
+        self.cpu_threshold=20;self.peer_threshold=8;self.socket_limit=1000
 
     def collect(self):
         start=time.monotonic()
@@ -85,13 +86,14 @@ class DetectionMonitor:
         except (psutil.Error, OSError, RuntimeError, ValueError):
             pass
         try:
-            network=collect_network()
+            network=collect_network(limit=self.socket_limit)
         except (psutil.Error, OSError, RuntimeError, ValueError):
             pass
         roots=[os.environ.get(k) for k in ("TEMP","TMP")]
         if os.name=="nt" and os.environ.get("SystemRoot"):
             roots.append(ntpath.join(os.environ["SystemRoot"],"Temp"))
-        alerts=evaluate(process,network,roots)
+        alerts=evaluate(process,network,roots,cpu_threshold=self.cpu_threshold,peer_threshold=self.peer_threshold)
+        rules=[dict(r,description=(f'At least {self.cpu_threshold}% of total logical CPU capacity in a measured interval.' if r['id']=='ES-B03' else f'At least {self.peer_threshold} unique global remote IPs on established TCP sockets with the same candidate PID and name.' if r['id']=='ES-N01' else r['description'])) for r in RULES]
         total=len(alerts)
         coverage={"Process":{"available":process is not None,"sampled":len(process["processes"]) if process else None,
                              "partial":bool(process and (process["truncated"] or process["skipped"]))},
@@ -99,6 +101,6 @@ class DetectionMonitor:
                              "partial":bool(network and network["truncated"])}}
         cpu_rows=sum(r.get("cpu_percent") is not None for r in process["processes"]) if process else 0
         return {"source":"local_snapshot_rules","mode":"read_only","captured_at":datetime.now(timezone.utc).isoformat(),
-                "hostname":(process or network or {}).get("hostname","Local endpoint"),"rules":RULES,
+                "hostname":(process or network or {}).get("hostname","Local endpoint"),"rules":rules,
                 "coverage":coverage,"cpu_measured":cpu_rows,"total":total,"truncated":total>500,
                 "alerts":alerts[:500],"collection_ms":round((time.monotonic()-start)*1000,1)}

@@ -1,7 +1,7 @@
-# CyberSentinel EndpointShield — Security Dashboard milestone v0.9.2
+# CyberSentinel EndpointShield — Security Dashboard milestone v0.10
 
 Original frontend implementation of the approved dashboard concept.
-Security Dashboard, Live Endpoint Activity, Device Inventory, Agent Management, Process Explorer, Network Connections, Security Alerts, Behavioral Analysis Malware Detection and Ransomware Detection are implemented; other sidebar sections are planned.
+Security Dashboard, Live Endpoint Activity, Device Inventory, Agent Management, Process Explorer, Network Connections, Security Alerts, Behavioral Analysis, Malware Detection, Ransomware Detection and File Integrity Monitoring are implemented; other sidebar sections are planned.
 
 ## Launch on Windows
 Extract the supplied ZIP directly inside the existing EndpointShield project.
@@ -34,7 +34,7 @@ The local server is loopback-only, restricts Host and asset paths, requires a pe
 ## Tests
 ```powershell
 Push-Location ".\endpointshield_dashboard"
-& "..\.venv\Scripts\python.exe" -m unittest -v test_dashboard test_activity test_inventory test_agents test_processes test_network_inventory test_detection test_malware test_native_malware test_ransomware
+& "..\.venv\Scripts\python.exe" -m unittest -v test_dashboard test_activity test_inventory test_agents test_processes test_network_inventory test_detection test_malware test_native_malware test_ransomware test_fim
 Pop-Location
 ```
 Record the Windows validation output before claiming verified platform operation. The frontend can be visually reviewed by opening the dashboard at 127.0.0.1:8783.
@@ -66,3 +66,25 @@ When the lab prints that 15 disposable documents were created, open Ransomware D
 
 ### v0.9.2 presentation update
 Redesigned the Ransomware Detection page into a SOC investigation workbench: timeline with retained intervals, behavior thresholds, change composition, file fingerprint comparison and searchable evidence inspector. Demo chronology is synthetic; real live sessions contain only actual collected samples. The monitoring engine, lab workflow and all other modules remain unchanged.
+
+## File Integrity Monitoring (v0.10)
+A separate fixed, persistent SHA-256 manifest is captured explicitly by the CLI from the dedicated `fim_watch` directory. It is stored locally as `fim_baseline.local.json`, outside the watch directory, with a canonical payload checksum (not a signature or authenticated provenance). The API does not write or replace the baseline. A missing, malformed or checksum-invalid baseline suppresses comparisons. Complete stable scans compare content hashes, timestamps and candidate renames against the baseline, not the preceding sample. A coverage gap suppresses drift conclusions without replacing the baseline. The monitored scope is limited to 240 files, 1 MiB per file, 16 MiB total per capture and depth four. No file contents are exported; exports may contain relative paths and fingerprints. Keep the manifest, watch files, and evidence private and out of Git. UI refreshes every 10 seconds while Live mode runs.
+
+### Controlled validation
+Run from the project root in a separate PowerShell terminal:
+```powershell
+& ".\.venv\Scripts\python.exe" ".\endpointshield_dashboard\fim_lab.py"
+```
+The lab creates eight new disposable text fixtures and captures the baseline before waiting for input. Open File Integrity > Live mode and verify that the baseline is checksum-verified and no drift is observed. Press Enter in the lab to modify three harmless documents, rename one, change one timestamp, and add one document. Click Verify now. With stable file identities, the new run shows three content modifications, one candidate rename, one metadata-only change, one added path, and three unchanged fixtures (plus any earlier unchanged files). If identity is unavailable, the rename may instead appear as an added and a missing path. All changes remain visible in later complete verifications. No ransomware, encryption or deletion is performed.
+
+For a repeat lab run, the previous baseline is preserved by default. Deliberately accepting a new reference requires `fim_lab.py --replace-baseline`. For manual baseline capture, place only authorized test files in `fim_watch` and run `fim.py`; replacement requires `fim.py --replace-baseline`. Do not use the dedicated folder for personal documents. The baseline and generated files survive server restarts; no automatic cleanup or replacement occurs. Windows runtime and browser appearance require local verification.
+
+## Threat Hunting (v0.11)
+A read-only investigation workbench joins bounded local process and INET socket samples. Six hypotheses cover shell processes, globally routable peers, wildcard TCP listeners, loopback TCP listeners, candidate shell/socket associations, and sampled Office-to-shell parent associations. These are analyst leads, not detection verdicts. Socket ownership is only a candidate PID/name match across sequential samples; process creation times protect parent associations in the process inventory. No remote scanning, external queries, commands, packet contents, or remediation. A fresh capture is explicit; the journal retains 12 summaries in browser memory. Export JSON only if authorized, because it may contain local names, IP addresses and ports. Demo records are illustrative and never mixed with live capture rows.
+
+### Controlled local validation
+From the project root, run in a separate terminal:
+```powershell
+& ".\.venv\Scripts\python.exe" ".\endpointshield_dashboard\hunting_lab.py"
+```
+Note the printed PID and loopback port. In Threat Hunting select Live mode, then Loopback listeners and filter by port. Inspect the observed TCP LISTEN record. Press Enter in the fixture terminal to close it; Capture now should show its absence from the fresh sample, subject to permissions and collection coverage. This lab uses an ephemeral port bound only to 127.0.0.1. No administrator privilege is required. Windows validation remains necessary.

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "indicators": [
+    {
+      "type": "ip",
+      "value": "192.0.2.44",
+      "source": "EndpointShield example only",
+      "label": "Documentation address; not a real threat indicator",
+      "confidence": 0,
+      "expires_at": null
+    },
+    {
+      "type": "domain",
+      "value": "example.invalid",
+      "source": "EndpointShield example only",
+      "label": "Reserved demonstration domain; not a real threat indicator",
+      "confidence": 0,
+      "expires_at": null
+    }
+  ]
+}

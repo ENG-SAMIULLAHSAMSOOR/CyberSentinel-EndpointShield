@@ -41,6 +41,14 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(r["total"],MAX_SOCKETS+2)
         self.assertEqual(len(r["sockets"]),MAX_SOCKETS)
 
+    def test_timeline_listener_priority_and_custom_limit(self):
+        listener=conn(pid=4000,remote=())._replace(status="LISTEN")
+        with patch("network_inventory.psutil.net_connections",return_value=[conn(1),listener]):
+            r=collect_network(limit=1,prioritize_listeners=True)
+        self.assertTrue(r["truncated"])
+        self.assertEqual(r["sockets"][0]["state"],"LISTEN")
+        self.assertEqual(r["total"],2)
+
     def test_access_denied_not_zero(self):
         with patch("network_inventory.psutil.net_connections",side_effect=psutil.AccessDenied):
             r=collect_network()
