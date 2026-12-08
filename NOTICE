@@ -1,0 +1,15 @@
+# Third-Party Notices
+
+CyberSentinel EndpointShield
+Copyright (c) 2026 Samiullah Samsoor
+
+Original project code is distributed under the MIT License.
+
+## Dependencies
+
+- Python: subject to its applicable Python Software Foundation license.
+- psutil: separately licensed third-party dependency.
+  Upstream: https://github.com/giampaolo/psutil
+
+Third-party components retain their respective licenses and copyright notices.
+The EndpointShield MIT License does not supersede those licenses.
