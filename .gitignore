@@ -1,4 +1,4 @@
-﻿.venv/
+.venv/
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -31,3 +31,8 @@ endpointshield_dashboard/ransomware_watch/
 /endpointshield_dashboard/fim_baseline.local.json
 /endpointshield_dashboard/fim_watch/
 /endpointshield_dashboard/ransomware_watch/
+
+# Local release exclusions
+/endpointshield_dashboard-backup-*/
+/backups/
+/.venv/

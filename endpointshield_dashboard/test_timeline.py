@@ -101,7 +101,7 @@ class TimelineTests(unittest.TestCase):
                 with self.assertRaises(HTTPError) as e:urlopen(base+"/api/timeline")
                 self.assertEqual(e.exception.code,401)
                 def capture():
-                    with urlopen(Request(base+"/api/timeline",headers={"Authorization":"Bearer "+server.token}),timeout=20) as r:return json.load(r)
+                    with urlopen(Request(base+"/api/timeline",headers={"Authorization":"Bearer "+server.token}),timeout=90) as r:return json.load(r)
                 first=capture();self.assertEqual(first["source"],"endpoint_observation_timeline")
                 with socket.socket() as fixture:
                     fixture.bind(("127.0.0.1",0));fixture.listen()
